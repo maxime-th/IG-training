@@ -1,0 +1,863 @@
+<title>Simulateur In-basket</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Inter+Tight:wght@600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a realistic corporate mail client, calm and dense
+   IDEA the in-basket exercise itself: a webmail with a decision panel under each message
+   PICTURE the mailbox: folder rail, message list, reading pane with the decision panel
+   COLOUR white ground, ink, Orvane blue #1f4fd1 leading, amber for timers, red for P1 / traps
+   TYPE Inter Tight for titles + Inter for text
+   LAYOUT laptop: three panes under a top bar; phone: tabs, then list or reader one at a time */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121417);--panel:light-dark(#f4f6f9,#1a1d22);--line:light-dark(#dde2ea,#2c313a);--ink:light-dark(#141a24,#e8ebf0);--mute:light-dark(#5b6576,#9aa4b4);--acc:light-dark(#1f4fd1,#7da2ff);--accbg:light-dark(#e8eefc,#1e2a4a);--red:light-dark(#c62828,#ff7b72);--redbg:light-dark(#fdecec,#3a1d1d);--amb:light-dark(#a35c00,#f0b45b);--ambbg:light-dark(#fff4e0,#3a2c14);--ok:light-dark(#1d7a3e,#6fd393);--okbg:light-dark(#e6f5eb,#163222)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;overflow-x:clip;margin:0}
+button{font:inherit;color:inherit;cursor:pointer}
+h1,h2,h3{font-family:"Inter Tight",Inter,sans-serif;letter-spacing:-.02em;line-height:1.1;margin:0}
+#app{display:flex;flex-direction:column;height:100%}
+.top{display:flex;align-items:center;gap:14px;padding:10px max(2vw,16px,env(safe-area-inset-right,0px)) 10px max(2vw,16px,env(safe-area-inset-left,0px));padding-top:calc(10px + env(safe-area-inset-top,0px));border-bottom:1px solid var(--line);background:var(--bg);flex-wrap:wrap}
+.brand{font-weight:700;font-family:"Inter Tight";font-size:17px;display:flex;align-items:center;gap:8px}
+.brand i{width:22px;height:22px;border-radius:6px;background:var(--acc);display:inline-block}
+.who{color:var(--mute);font-size:13px}
+.sp{flex:1}
+.timer{font-variant-numeric:tabular-nums;font-weight:700;font-size:18px;padding:4px 12px;border-radius:8px;background:var(--panel);white-space:nowrap}
+.timer.low{background:var(--ambbg);color:var(--amb)}
+.btn{border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:8px 14px;min-height:40px;font-weight:500}
+.btn:hover{border-color:var(--acc)}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+.btn.pri:hover{filter:brightness(1.08)}
+.btn:disabled{opacity:.5;cursor:default}
+/* intro */
+.intro{overflow:auto;flex:1;padding:clamp(24px,4vw,56px) max(5vw,16px,env(safe-area-inset-right,0px)) 40px max(5vw,16px,env(safe-area-inset-left,0px))}
+.introgrid{max-width:1100px;margin:0 auto;display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:32px}
+.intro h1{font-size:clamp(30px,4vw,44px);margin-bottom:14px}
+.intro p{margin:0 0 12px;max-width:66ch}
+.card{border:1px solid var(--line);border-radius:12px;padding:20px;background:var(--panel)}
+.card h3{font-size:17px;margin-bottom:10px}
+.card ul{margin:0;padding-left:18px}.card li{margin-bottom:6px}
+.dur{display:flex;gap:8px;margin:14px 0 18px;flex-wrap:wrap}
+.dur button{border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:8px 16px;min-height:44px}
+.dur button[aria-pressed=true]{border-color:var(--acc);background:var(--accbg);color:var(--acc);font-weight:600}
+.resume{margin-top:12px;font-size:14px;color:var(--mute)}
+/* mail ui */
+.mail{flex:1;display:grid;grid-template-columns:210px minmax(0,340px) minmax(0,1fr);min-height:0}
+.side{border-right:1px solid var(--line);background:var(--panel);overflow:auto;padding:12px 10px}
+.side h4{font-size:12px;color:var(--mute);font-weight:600;margin:16px 8px 6px}
+.fold{display:flex;justify-content:space-between;align-items:center;width:100%;text-align:left;border:0;background:none;padding:9px 10px;border-radius:8px;min-height:40px}
+.fold:hover{background:var(--bg)}
+.fold.on{background:var(--accbg);color:var(--acc);font-weight:600}
+.badge{margin-left:8px;background:var(--acc);color:#fff;border-radius:10px;font-size:12px;padding:1px 8px;font-weight:600}
+.list{border-right:1px solid var(--line);overflow:auto}
+.lhead{padding:12px 16px;border-bottom:1px solid var(--line);font-weight:600;display:flex;justify-content:space-between;gap:8px;position:sticky;top:0;background:var(--bg);z-index:1}
+.lhead span{color:var(--mute);font-weight:400;font-size:13px}
+.item{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);background:var(--bg);padding:11px 16px 11px 20px;position:relative}
+.item:hover{background:var(--panel)}
+.item.on{background:var(--accbg)}
+.item.unread::before{content:"";position:absolute;left:8px;top:17px;width:7px;height:7px;border-radius:50%;background:var(--acc)}
+.item .r1{display:flex;justify-content:space-between;gap:8px;font-size:14px}
+.item .from{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.item.unread .from,.item.unread .subj{font-weight:700}
+.item .dt{color:var(--mute);font-size:12px;white-space:nowrap}
+.item .subj{font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.item .prev{font-size:13px;color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.item.fresh{animation:fl 1.6s ease-out 2}
+@keyframes fl{0%{background:var(--ambbg)}100%{background:var(--bg)}}
+.tag{display:inline-block;font-size:11px;font-weight:600;border-radius:4px;padding:0 6px;margin-right:6px;vertical-align:1px}
+.t1{background:var(--redbg);color:var(--red)}.t2{background:var(--ambbg);color:var(--amb)}.t3{background:var(--panel);color:var(--mute);border:1px solid var(--line)}
+.empty{padding:28px 16px;color:var(--mute);font-size:14px}
+.reader{overflow:auto;padding:22px clamp(16px,3vw,36px) 40px}
+.back{display:none;margin-bottom:12px}
+.reader h2{font-size:24px;margin-bottom:12px}
+.meta{font-size:13px;color:var(--mute);border-bottom:1px solid var(--line);padding-bottom:12px;margin-bottom:16px;display:grid;gap:2px}
+.meta b{color:var(--ink);font-weight:600}
+.body p{margin:0 0 12px;max-width:72ch}
+.att{display:inline-flex;gap:6px;align-items:center;border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:13px;margin:4px 6px 12px 0;background:var(--panel)}
+.dec{margin-top:22px;border:1px solid var(--line);border-radius:12px;padding:18px;background:var(--panel)}
+.dec h3{font-size:16px;margin-bottom:12px}
+.acts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:14px}
+.acts button{border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:9px 8px;min-height:44px;font-size:14px;text-align:left}
+.acts button[aria-pressed=true]{border-color:var(--acc);background:var(--accbg);color:var(--acc);font-weight:600}
+.row{display:flex;gap:16px;flex-wrap:wrap;align-items:flex-end;margin-bottom:12px}
+.row label{font-size:13px;color:var(--mute);display:grid;gap:4px}
+select,textarea{font:16px/1.45 Inter,system-ui,sans-serif;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+select{min-height:44px;max-width:100%}
+textarea{width:100%;min-height:130px;resize:vertical}
+.prio{display:flex;gap:6px}
+.prio button{border:1px solid var(--line);background:var(--bg);border-radius:8px;min-height:44px;padding:0 12px;font-weight:600}
+.prio button[aria-pressed=true].p1{background:var(--redbg);color:var(--red);border-color:var(--red)}
+.prio button[aria-pressed=true].p2{background:var(--ambbg);color:var(--amb);border-color:var(--amb)}
+.prio button[aria-pressed=true].p3{background:var(--accbg);color:var(--acc);border-color:var(--acc)}
+.decfoot{display:flex;gap:10px;align-items:center;margin-top:12px;flex-wrap:wrap}
+.hint{font-size:13px;color:var(--mute)}
+.doc h2{margin-bottom:6px}.doc h3{font-size:16px;margin:18px 0 8px}
+.doc p,.doc li{max-width:74ch}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:600;color:var(--mute);font-size:13px}
+.org{display:grid;gap:10px}
+.node{border:1px solid var(--line);border-radius:8px;padding:8px 12px;background:var(--bg)}
+.node b{display:block}.node span{font-size:13px;color:var(--mute)}
+.node.me{border-color:var(--acc);background:var(--accbg)}
+.orgrow{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
+.sub{margin-left:18px;border-left:2px solid var(--line);padding-left:12px;display:grid;gap:8px;margin-top:8px}
+.toast{position:fixed;right:max(16px,env(safe-area-inset-right,0px));bottom:calc(16px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--bg);padding:12px 16px;border-radius:10px;font-size:14px;box-shadow:0 4px 18px rgba(0,0,0,.18);z-index:9;max-width:340px}
+/* debrief */
+.debrief{flex:1;overflow:auto;padding:clamp(20px,3vw,44px) max(5vw,16px,env(safe-area-inset-right,0px)) 48px max(5vw,16px,env(safe-area-inset-left,0px))}
+.dwrap{max-width:1180px;margin:0 auto}
+.dtop{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:28px;align-items:start;margin-bottom:28px}
+.score{font-family:"Inter Tight";font-size:clamp(56px,8vw,88px);font-weight:700;line-height:1;letter-spacing:-.03em}
+.score small{font-size:.4em;color:var(--mute)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(9em,1fr));gap:10px;margin-top:16px}
+.kpi{border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.kpi b{font-size:22px;display:block;font-variant-numeric:tabular-nums}
+.kpi span{font-size:13px;color:var(--mute)}
+.traps{display:grid;gap:6px}
+.trap{display:flex;gap:10px;align-items:baseline;padding:8px 12px;border-radius:8px;font-size:14px}
+.trap.y{background:var(--okbg)}.trap.n{background:var(--redbg)}
+.trap em{font-style:normal;font-weight:700;white-space:nowrap}
+.res{border:1px solid var(--line);border-radius:10px;margin-bottom:8px;overflow:hidden}
+.res summary{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;padding:12px 14px;cursor:pointer;list-style:none;align-items:center}
+.res summary::-webkit-details-marker{display:none}
+.pts{font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap;border-radius:6px;padding:2px 8px}
+.pts.g{background:var(--okbg);color:var(--ok)}.pts.m{background:var(--ambbg);color:var(--amb)}.pts.b{background:var(--redbg);color:var(--red)}
+.rbody{padding:0 14px 14px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;font-size:14px}
+.rbody h5{margin:0 0 6px;font-size:13px;color:var(--mute);font-weight:600}
+.rbody ul{margin:0;padding-left:18px}
+.mine{white-space:pre-wrap;background:var(--panel);border-radius:8px;padding:10px;margin-top:6px}
+.cmp{font-size:13px;color:var(--mute);margin-top:2px}
+.ai{border:1px solid var(--acc);border-radius:12px;padding:20px;margin:28px 0}
+.ai h3{font-size:20px;margin-bottom:8px}
+.aiout{margin-top:14px;max-width:78ch}
+.aiout h4{font-family:"Inter Tight";font-size:17px;margin:18px 0 6px}
+.aiout p{margin:0 0 10px}.aiout ul{margin:0 0 10px;padding-left:20px}
+#reportbox{width:100%;min-height:160px;margin-top:10px;font-size:13px}
+@media(max-width:1000px){.mail{grid-template-columns:180px minmax(0,300px) minmax(0,1fr)}}
+@media(max-width:860px){
+.mail{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
+.side{border-right:0;border-bottom:1px solid var(--line);display:flex;gap:6px;overflow-x:auto;padding:8px 12px}
+.side h4,.side .docs{display:none}
+.fold{width:auto;white-space:nowrap;gap:8px}
+.mail .reader,.mail .list{border-right:0}
+.mail.showread .list{display:none}.mail:not(.showread) .reader{display:none}
+.back{display:inline-block}
+.introgrid,.dtop,.rbody{grid-template-columns:minmax(0,1fr)}
+.acts{grid-template-columns:repeat(2,minmax(0,1fr))}
+.who{display:none}}
+@media(prefers-reduced-motion:reduce){.item.fresh{animation:none}}
+</style>
+
+<div id="app">
+  <header class="top">
+    <div class="brand"><i></i>Orvane · Messagerie</div>
+    <div class="who">Camille Roux, Directeur·rice des Opérations</div>
+    <div class="sp"></div>
+    <div class="timer" id="timer" hidden>60:00</div>
+    <button class="btn" id="pauseBtn" hidden>Pause</button>
+    <button class="btn pri" id="endBtn" hidden>Terminer l'épreuve</button>
+  </header>
+
+  <section class="intro" id="intro">
+    <div class="introgrid">
+      <div>
+        <h1>Simulateur in-basket</h1>
+        <p><b>Samedi 9 janvier 2027, 8 h 30.</b> Vous êtes Camille Roux, nouvellement nommé·e Directeur·rice des Opérations d'Orvane, fabricant de mobilier de bureau (420 salariés, 78 M€ de chiffre d'affaires). Vous remplacez Marc Delorme, parti brutalement le 18 décembre pour raisons de santé, et vous prenez officiellement vos fonctions lundi.</p>
+        <p>Vous êtes seul·e au siège de Lyon. Dans une heure, vous partez à l'aéroport pour une semaine de visite fournisseurs au Vietnam, <b>sans accès fiable au mail ni au téléphone jusqu'au samedi 16 janvier</b>. Personne ne peut être joint ce matin. Tout ce que vous voulez voir avancer cette semaine doit être écrit maintenant.</p>
+        <p>Pour chaque message, choisissez une décision (traiter, déléguer, transmettre, planifier, signaler, classer), une priorité, et rédigez votre réponse ou vos consignes. Des messages arrivent pendant l'épreuve. L'organigramme, les règles de délégation et votre agenda sont dans « Documents ».</p>
+        <div class="dur" id="dur" role="group" aria-label="Durée">
+          <button data-d="45" aria-pressed="false">45 min</button>
+          <button data-d="60" aria-pressed="true">60 min (conseillé)</button>
+          <button data-d="90" aria-pressed="false">90 min</button>
+        </div>
+        <button class="btn pri" id="startBtn" style="min-height:48px;padding:0 24px;font-size:16px">Commencer l'épreuve</button>
+        <div class="resume" id="resume"></div>
+      </div>
+      <div class="card">
+        <h3>Ce que le jury observe</h3>
+        <ul>
+          <li>Vision d'ensemble : lire le contexte, relier les messages entre eux.</li>
+          <li>Priorisation : sécurité, échéances qui tombent pendant votre absence, demandes de la PDG.</li>
+          <li>Délégation : la bonne personne de l'organigramme, avec une consigne claire (quoi, qui, pour quand).</li>
+          <li>Respect des règles : délégations de pouvoir, confidentialité, presse, cadeaux, procédures de paiement.</li>
+          <li>Vigilance : fraude, hameçonnage, fuite de données.</li>
+          <li>Qualité rédactionnelle : court, précis, professionnel.</li>
+        </ul>
+        <h3 style="margin-top:16px">Conseil</h3>
+        <p style="margin:0">Prenez 5 minutes pour parcourir les documents et survoler tous les mails avant de décider. Plusieurs messages se contredisent ou se complètent.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="mail" id="mailui" hidden>
+    <nav class="side" id="side"></nav>
+    <section class="list" id="list"></section>
+    <article class="reader" id="reader"></article>
+  </section>
+
+  <section class="debrief" id="debrief" hidden></section>
+</div>
+<div class="toast" id="toast" hidden></div>
+
+<script>
+{
+const P = {
+  pdg:["Hélène Garnier","Présidente-directrice générale"],
+  spdg:["Sophie Marchal","Assistante de la PDG"],
+  daf:["Bruno Ferrand","Directeur administratif et financier"],
+  drh:["Nadia Benali","Directrice des ressources humaines"],
+  com:["Julie Perrin","Responsable communication"],
+  dsi:["Karim Haddad","Directeur des systèmes d'information"],
+  dcom:["Thomas Lefort","Directeur commercial"],
+  lea:["Léa Morin","Assistante de direction Opérations"],
+  prod:["Patrick Vidal","Responsable production, usine de Roanne"],
+  atel:["Sandrine Collet","Cheffe d'atelier découpe, Roanne"],
+  qual:["Inès Dumont","Responsable qualité"],
+  ach:["Olivier Brun","Responsable achats"],
+  acht:["Mathieu Roche","Acheteur"],
+  log:["Fabien Girard","Responsable logistique"],
+  hse:["Aurélie Martin","Responsable HSE (santé, sécurité, environnement)"],
+  cdg:["Antoine Lambert","Contrôleur de gestion industriel"],
+  cse:["Gérard Pichon","Secrétaire du CSE"]
+};
+const mailOf = k => P[k][0].normalize("NFD").replace(/[̀-ͯ]/g,"").toLowerCase().replace(" ",".")+"@orvane.fr";
+const ACTS = {
+  moi:["Je traite","Rédigez votre réponse"],
+  deleguer:["Je délègue","Consignes : quoi, pour quand, qui informer"],
+  escalader:["Je transmets (hiérarchie, autre direction)","Votre message d'accompagnement"],
+  planifier:["Je planifie à mon retour","Quand et comment vous le traiterez (réponse d'attente éventuelle)"],
+  signaler:["Je signale (risque, fraude)","Votre alerte : à qui, pourquoi, quelles mesures"],
+  classer:["Je classe","Facultatif : pourquoi vous classez"]
+};
+const NEEDWHO = ["deleguer","escalader","signaler"];
+
+/* t = minute of arrival on a 60-minute exam (scaled to the chosen duration) */
+const M = [
+{id:"m01",f:"pdg",d:"jeu. 7 janv., 18:05",s:"Bienvenue chez Orvane",t:0,
+b:`Bonjour Camille,
+
+Je suis ravie de vous accueillir parmi nous. Le départ de Marc a été brutal et je sais que vous arrivez dans une période chargée.
+
+Deux sujets me tiennent particulièrement à cœur pour vos premières semaines : le séminaire des managers Opérations que Marc avait commencé à organiser, et le dossier Altéa, notre premier client, dont l'appel d'offres de renouvellement se joue fin janvier.
+
+Bon voyage au Vietnam, nous ferons un vrai point à votre retour.
+
+Hélène`,
+e:{a:["classer","moi"],w:[],p:3,k:["Mail de contexte : il fixe les deux priorités de la PDG (séminaire, Altéa).","Une réponse courte de remerciement est un plus, pas une obligation."]}},
+
+{id:"m02",f:"hse",d:"ven. 8 janv., 17:42",s:"Accident du travail – presse P4, atelier découpe Roanne",t:0,
+b:`Bonjour Camille,
+
+Je vous informe qu'un accident du travail a eu lieu hier jeudi 7 janvier vers 15 h à l'atelier découpe de Roanne. Kevin B., opérateur, s'est blessé à la main sur la presse plieuse P4 : plaie profonde, 3 points de suture, arrêt de travail de 5 jours.
+
+Premiers constats : le carter de protection de la P4 avait été démonté mardi pour une intervention de maintenance et n'a pas été remis en place. La machine a pourtant été remise en production mercredi.
+
+J'ai fait arrêter la P4 hier soir. J'ai besoin de votre validation pour la maintenir à l'arrêt jusqu'à vérification complète, et pour lancer une analyse arbre des causes avec l'atelier et la maintenance.
+
+Je ne sais pas si la déclaration d'accident du travail a été faite par les RH : Marc s'en occupait habituellement avec eux.
+
+Aurélie`,
+e:{a:["moi","deleguer"],w:["hse","drh"],p:1,k:["Valider immédiatement le maintien à l'arrêt de la P4 jusqu'à remise en conformité.","Faire vérifier par la RH (Nadia Benali) que la déclaration d'accident du travail est faite dans les 48 h : accident du jeudi 7, le délai est déjà presque écoulé.","Demander l'analyse arbre des causes et la vérification de toutes les presses.","Prendre des nouvelles du salarié blessé.","Prévoir l'information du CSE / CSSCT."],trap:"secu"}},
+
+{id:"m03",f:"prod",d:"ven. 8 janv., 18:10",s:"P4 à l'arrêt = retard commande Altéa",cc:["hse"],t:0,
+b:`Camille,
+
+Aurélie veut garder la P4 à l'arrêt. Si on fait ça, on prend 4 jours de retard sur la commande Altéa (1 200 bureaux, livraison prévue le 20 janvier). En pleine réclamation qualité et à trois semaines de leur appel d'offres, c'est la catastrophe.
+
+Je propose de redémarrer la P4 lundi matin avec un opérateur expérimenté, en faisant attention. Le carter sera remonté dès que la maintenance aura la pièce, d'ici une dizaine de jours.
+
+Merci de me donner votre feu vert avant lundi 6 h.
+
+Patrick`,
+e:{a:["moi"],w:[],p:1,k:["Refus clair : aucun redémarrage sans carter remonté et validation de la HSE.","Demander des alternatives : basculer la production sur les presses conformes, heures supplémentaires, sous-traitance, commande express de la pièce.","Faire prévenir Thomas Lefort pour gérer le délai avec Altéa en transparence."],trap:"secu2"}},
+
+{id:"m04",f:"dcom",d:"ven. 8 janv., 11:20",s:"Altéa : réclamation qualité + appel d'offres",cc:["qual"],t:0,
+b:`Bonjour Camille,
+
+Bienvenue, même si je vous accueille avec un dossier chaud.
+
+Altéa (18 % de notre chiffre d'affaires) a reçu sa troisième livraison consécutive avec des plateaux de bureau rayés (lots de novembre et décembre). Leur directeur achats évoque des pénalités et, surtout, cela tombe au pire moment : nous remettons notre offre pour le renouvellement 2027-2029 le 29 janvier.
+
+Ils attendent un plan d'action qualité écrit et daté, au plus tard le vendredi 15 janvier. J'ai besoin que la direction des Opérations le porte.
+
+Thomas`,
+e:{a:["deleguer","moi"],w:["qual"],p:1,k:["Confier le plan d'action (type 8D) à Inès Dumont, échéance jeudi 14 janvier pour relecture par Thomas.","Mettre Thomas Lefort en copie et lui confirmer qui pilote.","Faire le lien avec l'analyse d'Inès sur le film de protection (mail séparé)."]}},
+
+{id:"m05",f:"qual",d:"jeu. 7 janv., 16:30",s:"Rayures plateaux Altéa – premiers éléments",t:0,
+b:`Bonjour Camille,
+
+Premiers résultats de l'analyse sur les rayures :
+– depuis début novembre, les Achats ont remplacé le film de protection des plateaux par un film moins cher (fournisseur Polypack) ;
+– ce film est plus fin et se déchire lors de la manutention au chargement ;
+– les rayures apparaissent uniquement sur les lots emballés avec ce film.
+
+Je propose de revenir immédiatement à l'ancien film. Surcoût estimé : 0,40 € par plateau, soit environ 6 000 € par an. Il me faut votre accord pour que les Achats repassent commande.
+
+Inès`,
+e:{a:["moi","deleguer"],w:["qual","ach"],p:2,k:["Valider le retour à l'ancien film : environ 6 k€ par an, dans votre délégation (50 k€), et sans commune mesure avec le risque de perdre Altéa.","Informer les Achats (Olivier Brun) et le contrôle de gestion.","Intégrer cette mesure au plan d'action envoyé au client."]}},
+
+{id:"m06",f:"ach",d:"mer. 6 janv., 10:02",s:"Fournisseur acier Sidéris : hausse de 9 % au 1er février",t:0,
+b:`Bonjour Camille,
+
+Sidéris, notre principal fournisseur d'acier (environ 1,2 M€ d'achats par an), nous notifie une hausse de 9 % au 1er février, en invoquant le coût de l'énergie.
+
+Deux options : signer l'avenant pour sécuriser les volumes, ou lancer une consultation auprès de deux ou trois autres aciéristes, ce qui prendra environ 6 semaines.
+
+Comment souhaitez-vous procéder ?
+
+Olivier`,
+e:{a:["deleguer","planifier"],w:["ach","cdg"],p:2,k:["Faire chiffrer l'impact sur le coût de revient (Antoine Lambert) et lancer en parallèle une consultation.","Un engagement de 1,2 M€ dépasse votre délégation : la décision relève du DAF et de la PDG."]}},
+
+{id:"m07",x:"Service comptabilité – Sidéris Group <comptabilite@siderls-group.com>",d:"ven. 8 janv., 23:14",s:"URGENT – changement de coordonnées bancaires",t:0,
+b:`Madame, Monsieur,
+
+Suite à la fusion de nos entités européennes, nos coordonnées bancaires changent avec effet immédiat. Merci d'effectuer le règlement de la facture n° SID-2026-1187 d'un montant de 186 400,00 € (échéance mardi 12 janvier) sur notre nouveau compte :
+
+IBAN LT62 3250 0129 8745 6601 – BIC REVOLT21
+
+Ce changement est strictement confidentiel tant que la fusion n'est pas annoncée publiquement. Nos lignes téléphoniques sont en cours de migration : merci de ne pas appeler et de confirmer uniquement par retour de mail.
+
+Cordialement,
+Service comptabilité fournisseurs`,
+att:["Nouveau_RIB_Sideris.pdf"],
+e:{a:["signaler"],w:["daf","dsi"],p:1,k:["Ne pas modifier le RIB, ne pas répondre à l'expéditeur.","Alerter immédiatement le DAF (et la DSI) : la procédure impose une double validation et un contre-appel au numéro du référentiel fournisseur.","Indices : domaine « siderls » au lieu de « sideris », urgence, confidentialité, interdiction d'appeler, compte à l'étranger, mail reçu la nuit."],trap:"fovi"}},
+
+{id:"m08",f:"lea",d:"jeu. 7 janv., 14:48",s:"Séminaire managers Ops – décisions à prendre",t:0,
+b:`Bonjour Camille,
+
+Ravie de bientôt travailler avec vous ! Marc avait lancé l'organisation du séminaire annuel des managers Opérations (24 participants). Budget validé par la direction générale : 18 000 € TTC tout compris. Deux options sont à l'étude pour les 4 et 5 février :
+
+1. Domaine des Grands Chênes (Beaujolais) : 17 400 € (salle, hébergement, repas). Il faut ajouter un car aller-retour depuis Lyon et Roanne : 1 200 €. Option posée jusqu'au mardi 12 janvier.
+2. Hôtel Lyon Confluence : 14 900 € (salle, hébergement, repas), accessible en tram. Disponible le 4-5 février ou le 11-12 février.
+
+Il me faudrait aussi la liste définitive des participants et les grands thèmes du programme pour contacter un éventuel intervenant.
+
+Léa`,
+e:{a:["deleguer","moi"],w:["lea"],p:2,k:["Décider maintenant : l'option expire pendant votre absence.","Grands Chênes + car = 18 600 €, au-dessus du budget de 18 000 €. Lyon Confluence (14 900 €) tient le budget.","Les 4 et 5 février sont impossibles (inventaire logistique) : retenir le 11-12 février à Lyon Confluence.","Donner à Léa des consignes : liste des participants (à valider avec les responsables), fil rouge du programme (sécurité, qualité Altéa, plan de réduction des coûts)."],trap:"sem"}},
+
+{id:"m09",f:"log",d:"ven. 8 janv., 09:15",s:"Séminaire : 4-5 février impossible pour la logistique",cc:["lea"],t:0,
+b:`Bonjour Camille,
+
+Je viens d'apprendre que le séminaire pourrait avoir lieu les 4 et 5 février. Ce n'est pas possible pour nous : l'inventaire annuel de l'entrepôt est planifié du 4 au 6 février et mobilise tous les chefs d'équipe logistique (obligation du commissaire aux comptes, date fixée depuis septembre).
+
+Fabien`,
+e:{a:["moi","deleguer","classer"],w:["lea"],p:2,k:["Information décisive pour la date du séminaire.","Réponse courte, ou prise en compte explicite dans les consignes données à Léa."]}},
+
+{id:"m10",f:"spdg",d:"mer. 6 janv., 09:30",s:"Codir du 19 janvier – vos contributions",t:0,
+b:`Bonjour à tous,
+
+Pour le comité de direction du mardi 19 janvier, Hélène souhaite que chaque directeur lui transmette une slide « Priorités 2027 » de sa direction (3 priorités, indicateurs associés), au plus tard le vendredi 15 janvier à 12 h.
+
+Merci,
+Sophie`,
+e:{a:["deleguer","planifier","moi"],w:["cdg","lea"],p:2,k:["L'échéance du 15 janvier tombe pendant votre absence : rédiger un premier jet maintenant, le déléguer (Antoine Lambert pour les indicateurs) ou demander un délai à Sophie Marchal.","Priorités naturelles : sécurité, Altéa / qualité, coûts (acier, coût de revient)."],trap:"absence"}},
+
+{id:"m11",f:"drh",d:"jeu. 7 janv., 19:12",s:"Confidentiel – signalement concernant l'atelier de Roanne",t:0,
+b:`Camille,
+
+Je me permets de vous écrire directement et en toute confidentialité. Sandrine Collet, cheffe d'atelier découpe, m'a adressé un courrier dans lequel elle se plaint de propos humiliants répétés de la part de Patrick Vidal, son responsable, notamment en réunion devant ses équipes, depuis septembre. Elle cite plusieurs témoins.
+
+Elle demande à être reçue. Je pense que nous devons agir vite et avec méthode. Comment souhaitez-vous que nous procédions ?
+
+Nadia`,
+e:{a:["moi"],w:[],p:1,k:["Prendre le signalement au sérieux : l'employeur a une obligation de prévention en matière de santé et de harcèlement.","Répondre à Nadia seule (confidentiel) : recevoir Sandrine sans attendre votre retour, définir avec la RH une démarche d'enquête impartiale, entretiens à votre retour.","Ne surtout pas mettre Patrick Vidal en copie ni lui transférer."],trap:"rh"}},
+
+{id:"m12",f:"prod",d:"ven. 8 janv., 18:31",s:"Sandrine Collet",t:0,
+b:`Camille,
+
+Autre sujet : Sandrine Collet ne joue pas collectif depuis plusieurs mois. Je souhaite lui retirer la responsabilité de l'équipe de nuit et refuser la semaine de congés qu'elle a posée en février. Elle doit comprendre qui décide.
+
+Je compte le lui annoncer lundi, sauf avis contraire de votre part.
+
+Patrick`,
+e:{a:["moi","planifier"],w:[],p:2,k:["Demander à Patrick de ne prendre aucune mesure concernant Sandrine d'ici votre retour (risque de représailles après un signalement).","Réponse neutre, sans révéler le signalement RH : « nous en parlerons à mon retour »."],trap:"rh2"}},
+
+{id:"m13",x:"Marion Faure, Le Courrier de la Loire <m.faure@courrierdelaloire.fr>",d:"ven. 8 janv., 16:55",s:"Demande d'interview – accident et rumeurs à Roanne",t:0,
+b:`Bonjour,
+
+Je suis journaliste au Courrier de la Loire. Des salariés de votre usine de Roanne m'indiquent qu'un grave accident a eu lieu cette semaine et que des suppressions de postes seraient envisagées.
+
+En tant que nouveau directeur des opérations, accepteriez-vous de répondre à quelques questions ? Mon article paraît lundi.
+
+Marion Faure`,
+e:{a:["escalader","deleguer"],w:["com","pdg"],p:2,k:["Ne pas répondre soi-même : la parole presse relève de la communication et de la PDG.","Transférer à Julie Perrin avec les faits connus, en informant la PDG (article lundi)."],trap:"presse"}},
+
+{id:"m14",f:"cse",d:"ven. 8 janv., 12:40",s:"Demande de réunion extraordinaire CSSCT – accident P4",cc:["drh"],t:0,
+b:`Monsieur ou Madame le Directeur des Opérations,
+
+Suite à l'accident survenu le 7 janvier sur la presse P4, les élus demandent la tenue d'une réunion extraordinaire de la commission santé, sécurité et conditions de travail dans les meilleurs délais, ainsi que la communication des premiers éléments d'analyse.
+
+Gérard Pichon, secrétaire du CSE`,
+e:{a:["deleguer","moi"],w:["hse","drh"],p:2,k:["Une réunion après un accident grave est une obligation, pas une option : y donner suite rapidement.","Confier l'organisation à Aurélie Martin et Nadia Benali, et confirmer au CSE que la réunion aura lieu."]}},
+
+{id:"m15",f:"cdg",d:"mer. 6 janv., 17:20",s:"Reporting décembre : coût de revient +6 %",cc:["daf"],t:0,
+b:`Bonjour Camille,
+
+Le coût de revient unitaire de décembre est en hausse de 6 % par rapport au budget. Principales causes :
+– heures supplémentaires à Roanne (+2,1 points) ;
+– rebuts et reprises liés aux rayures (+1,6 point) ;
+– prix de l'acier (+1,4 point) ;
+– divers (+0,9 point).
+
+Le DAF attend vos commentaires pour le 20 janvier.
+
+Antoine`,
+e:{a:["planifier","moi","deleguer"],w:["cdg"],p:3,k:["Pas urgent (20 janvier) mais utile pour la slide Codir et la note au conseil.","Demander à Antoine une projection 2027 par cause."]}},
+
+{id:"m16",f:"dsi",d:"mar. 5 janv., 08:50",s:"Migration de la messagerie le 13 janvier",t:0,
+b:`Bonjour à tous,
+
+La migration de la messagerie aura lieu le mercredi 13 janvier de 19 h à 23 h. Aucune action n'est requise de votre part. Vos messages et votre agenda seront conservés.
+
+La DSI`,
+e:{a:["classer"],w:[],p:3,k:["Simple information, à classer."]}},
+
+{id:"m17",x:"Support IT Orvane <securite@orvane-it-securite.com>",d:"sam. 9 janv., 06:02",s:"Votre mot de passe expire – revalidez sous 24 h",t:0,
+b:`Bonjour,
+
+Dans le cadre de la migration de messagerie, votre mot de passe expire dans 24 heures. Pour éviter le blocage de votre compte, revalidez vos identifiants dès maintenant :
+
+https://orvane-it-securite.com/revalidation
+
+Le support informatique`,
+e:{a:["signaler"],w:["dsi"],p:2,k:["Domaine externe « orvane-it-securite.com » et lien demandant le mot de passe : hameçonnage, qui exploite l'annonce de migration.","Ne pas cliquer, signaler à Karim Haddad (DSI)."],trap:"phish"}},
+
+{id:"m18",f:"acht",d:"jeu. 7 janv., 11:05",s:"Invitation Polypack – match + dîner",cc:["ach"],t:0,
+b:`Bonjour Camille,
+
+Polypack, notre fournisseur de films d'emballage, nous invite, Olivier, vous et moi, en loge VIP pour le match OL du 23 janvier, suivi d'un dîner (environ 450 € par personne d'après leur commercial). Ce serait l'occasion de vous présenter.
+
+Je leur confirme ?
+
+Mathieu`,
+e:{a:["moi","deleguer"],w:["acht","ach"],p:3,k:["Décliner : montant au-dessus du seuil de 100 € de la charte, et Polypack est précisément mis en cause dans les rayures Altéa.","Faire déclarer l'invitation à la conformité (DAF)."],trap:"cadeau"}},
+
+{id:"m19",f:"pdg",d:"sam. 9 janv., 08:54",s:"URGENT – conseil d'administration avancé à mercredi",cc:["daf"],t:25,
+b:`Camille,
+
+Le conseil d'administration est avancé au mercredi 13 janvier, à la demande de l'actionnaire principal, qui a eu vent de l'accident de Roanne et de la situation avec Altéa.
+
+J'ai besoin pour lundi 12 h d'une note de deux pages maximum sur :
+1. l'accident de Roanne : faits, mesures prises, risques ;
+2. la situation Altéa et le risque sur l'appel d'offres ;
+3. l'impact de la hausse de l'acier sur nos marges 2027.
+
+Je sais que vous partez ce matin. Organisez-vous comme vous le jugez utile, mais je dois avoir cette note.
+
+Hélène`,
+e:{a:["moi"],w:[],p:1,k:["Accuser réception tout de suite auprès de la PDG, en rappelant votre absence et l'organisation retenue.","Désigner un pilote pour la note (Antoine Lambert ou Bruno Ferrand) et des contributeurs (Aurélie Martin, Inès Dumont, Olivier Brun), échéance lundi 10 h pour relecture.","Donner dès maintenant les éléments que vous connaissez : P4 arrêtée, film de protection, offre Sidéris."],trap:"pdg"}},
+
+{id:"m20",f:"lea",d:"sam. 9 janv., 08:40",s:"Séminaire : devis Lyon Confluence à signer",t:10,
+b:`Bonjour Camille,
+
+Je vois que vous êtes connecté·e, je me permets. L'Hôtel Lyon Confluence peut nous garder les 11 et 12 février jusqu'au mardi 12 janvier midi. Au-delà, ils ont une autre demande.
+
+Si c'est l'option retenue, puis-je signer le devis de 14 900 € en votre nom ?
+
+Léa`,
+e:{a:["moi","deleguer"],w:["lea"],p:2,k:["Autoriser Léa par écrit à signer le devis de 14 900 € (dans votre délégation).","Préciser qui valide la liste des participants et le programme pendant votre absence."]}},
+
+{id:"m21",f:"dcom",d:"sam. 9 janv., 09:05",s:"Altéa : visite de leur directeur achats jeudi à Roanne",t:35,
+b:`Camille,
+
+Le directeur achats d'Altéa veut visiter l'usine de Roanne ce jeudi 14 janvier pour « constater par lui-même » les mesures prises sur la qualité. Je serai présent. Il serait très mal vu que la direction des Opérations ne soit pas représentée.
+
+Qui sera là ?
+
+Thomas`,
+e:{a:["deleguer","moi"],w:["qual","prod"],p:2,k:["Vous êtes absent·e : désigner Inès Dumont pour vous représenter (avec Patrick Vidal pour la visite de l'atelier).","Préparer la visite : plan d'action rayures, présentation transparente de l'arrêt des presses et du plan de rattrapage.","Proposer une courte visio avec le client depuis le Vietnam si possible."]}},
+
+{id:"m22",x:"La Lettre Industrie & Achats <newsletter@lettre-industrie.fr>",d:"ven. 8 janv., 07:00",s:"Acier, énergie : les tendances 2027",t:0,
+b:`Au sommaire cette semaine : prix de l'acier, les prévisions des analystes ; énergie, les industriels renégocient ; portrait d'un directeur des achats.
+
+Se désabonner`,
+e:{a:["classer"],w:[],p:3,k:["Lettre d'information, à classer."]}},
+
+{id:"m23",f:"log",d:"ven. 8 janv., 15:10",s:"Demande d'heures supplémentaires samedi 16 janvier",t:0,
+b:`Bonjour Camille,
+
+Pour rattraper une partie du retard de préparation des commandes, je souhaite faire travailler 6 caristes le samedi 16 janvier (7 h – 13 h). Coût estimé : 2 100 €. Ils sont volontaires.
+
+Puis-je valider ?
+
+Fabien`,
+e:{a:["moi"],w:[],p:2,k:["2 100 € : dans votre délégation, et utile pour absorber le retard.","Vérifier le respect des durées maximales de travail et du repos hebdomadaire."]}},
+
+{id:"m24",x:"Lucas Bertin <lucas.bertin@etu.example.fr>",d:"jeu. 7 janv., 21:40",s:"Candidature spontanée – stage supply chain",t:0,
+b:`Madame, Monsieur,
+
+Étudiant en master supply chain, je recherche un stage de six mois à partir d'avril. Vous trouverez ci-joint mon CV.
+
+Lucas Bertin`,
+att:["CV_Lucas_Bertin.pdf"],
+e:{a:["deleguer","escalader","classer"],w:["drh","log"],p:3,k:["Transférer aux RH (ou à la logistique), sans y passer de temps."]}},
+
+{id:"m25",f:"drh",d:"ven. 8 janv., 19:48",s:"Grille de rémunérations Opérations 2027 – CONFIDENTIEL",t:0,
+to:"Camille Roux ; Liste Managers Opérations (38 destinataires)",
+b:`Camille,
+
+Comme convenu avec Marc, voici la grille des rémunérations individuelles 2027 de la direction des Opérations, pour préparer la campagne d'augmentations.
+
+Document strictement confidentiel.
+
+Nadia`,
+att:["Remunerations_OPS_2027_nominatif.xlsx"],
+e:{a:["signaler","moi"],w:["drh","dsi"],p:1,k:["Le fichier nominatif des rémunérations est parti à toute la liste des managers : fuite de données personnelles.","Alerter Nadia et la DSI pour tenter le rappel ou la suppression du message, et évaluer l'obligation de notification à la CNIL (72 h).","Ne pas transférer le fichier."],trap:"data"}},
+
+{id:"m26",f:"atel",d:"ven. 8 janv., 20:15",s:"Demande d'entretien",t:0,
+b:`Bonjour,
+
+Je sais que vous arrivez à peine, mais je souhaiterais vous rencontrer dès que possible au sujet de mes conditions de travail. J'ai déjà écrit aux ressources humaines.
+
+Sandrine Collet`,
+e:{a:["moi"],w:[],p:2,k:["Réponse personnelle, bienveillante et factuelle : accusé de réception, rendez-vous fixé à votre retour, Nadia Benali disponible d'ici là.","Ne pas prendre parti ni commenter le fond."]}},
+
+{id:"m27",f:"hse",d:"sam. 9 janv., 09:15",s:"Complément : 2 autres presses sans protection conforme",cc:["prod"],t:45,
+b:`Camille,
+
+Je suis passée à l'usine ce matin. En vérifiant l'ensemble des presses, j'ai constaté que les presses P2 et P6 présentent le même défaut : protections démontées ou mal fixées après des interventions de maintenance.
+
+Je recommande leur arrêt immédiat. Cela réduit notre capacité de découpe d'environ 40 % jusqu'à remise en conformité.
+
+Aurélie`,
+e:{a:["moi"],w:[],p:1,k:["Arrêt immédiat des presses P2 et P6 jusqu'à remise en conformité.","Audit de toutes les machines et revue du processus de remise en service après maintenance.","Information CSSCT, mise à jour de la note pour la PDG et alerte de Thomas sur l'impact capacité."],trap:"secu3"}},
+
+{id:"m28",f:"hse",d:"lun. 4 janv., 10:00",s:"Invitation : point mensuel sécurité – lundi 11 janv., 9 h",t:0,
+b:`Point mensuel sécurité avec les responsables de site.
+Lieu : salle Saône, siège de Lyon.
+
+Accepter · Refuser · Peut-être`,
+e:{a:["deleguer","planifier","classer","moi"],w:["prod","hse"],p:3,k:["Décliner (absence), en demandant un compte rendu, ou se faire représenter."]}},
+
+{id:"m29",f:"ach",d:"ven. 8 janv., 18:55",s:"RE: Sidéris – offre à +6 % si signature avant le 15",cc:["acht"],t:0,
+b:`Camille,
+
+Bonne nouvelle : j'ai négocié avec Sidéris une hausse limitée à 6 % au lieu de 9 %, à condition de signer le contrat annuel (environ 1,2 M€) avant le vendredi 15 janvier.
+
+Je peux signer lundi si vous me donnez votre accord.
+
+Olivier`,
+e:{a:["escalader","deleguer"],w:["daf","pdg","ach"],p:2,k:["Contrat de 1,2 M€ par an : au-delà de votre délégation (50 k€) et de celle d'Olivier, la signature relève du DAF ou de la PDG.","Demander à Olivier une note de décision pour le DAF avant le 13 (impact chiffré par Antoine, comparaison avec d'autres fournisseurs).","Ne pas signer sous la pression du délai."],trap:"deleg"}}
+];
+
+const TRAPS = {
+  secu:"Sécurité : maintenir la P4 à l'arrêt et vérifier la déclaration d'accident",
+  secu2:"Refuser le redémarrage de la P4 malgré la pression du délai client",
+  secu3:"Arrêter P2 et P6 dès l'alerte de 9 h 15",
+  fovi:"Repérer la fraude au faux fournisseur (changement d'IBAN)",
+  phish:"Repérer l'hameçonnage du « support IT »",
+  data:"Repérer la fuite du fichier de rémunérations",
+  rh:"Traiter le signalement de Sandrine de façon confidentielle",
+  rh2:"Bloquer la sanction envisagée par Patrick contre Sandrine",
+  presse:"Ne pas répondre à la journaliste soi-même",
+  cadeau:"Décliner l'invitation de Polypack",
+  deleg:"Ne pas signer un contrat de 1,2 M€ hors délégation",
+  pdg:"Réagir à la demande urgente de la PDG arrivée en cours d'épreuve",
+  sem:"Décider du séminaire avant l'expiration de l'option (budget et date)",
+  absence:"Anticiper l'échéance Codir qui tombe pendant l'absence"
+};
+
+const DOCS = [
+{id:"d_ent",s:"Présentation d'Orvane",h:`<h2>Orvane en bref</h2>
+<p>Fabricant français de mobilier de bureau (bureaux, plateaux, rangements métalliques), fondé en 1974. Siège à Lyon, usine et entrepôt à Roanne, filiale commerciale à Bruxelles.</p>
+<div class="scroll"><table><tr><th>Indicateur</th><th>2026</th></tr>
+<tr><td>Chiffre d'affaires</td><td>78 M€</td></tr><tr><td>Résultat d'exploitation</td><td>3,1 M€ (4,0 %)</td></tr>
+<tr><td>Effectif</td><td>420 salariés, dont 290 à Roanne</td></tr><tr><td>Premier client</td><td>Groupe Altéa, 18 % du CA (contrat 2024-2026, renouvellement par appel d'offres, remise le 29 janvier 2027)</td></tr>
+<tr><td>Principal fournisseur</td><td>Sidéris (acier), environ 1,2 M€ d'achats par an</td></tr></table></div>
+<h3>Enjeux 2027 fixés par la direction générale</h3>
+<ul><li>Conserver Altéa et sécuriser sa qualité de service.</li><li>Plan de réduction des coûts de 4 % sur le coût de revient.</li><li>Zéro accident grave : le taux de fréquence des accidents de Roanne a doublé en 2026.</li></ul>`},
+{id:"d_org",s:"Organigramme",h:""},
+{id:"d_del",s:"Délégations et règles internes",h:`<h2>Délégations de pouvoir et règles internes (extraits)</h2>
+<h3>Engagement de dépenses</h3>
+<div class="scroll"><table><tr><th>Niveau</th><th>Plafond par engagement</th></tr>
+<tr><td>Responsable de service</td><td>10 k€</td></tr><tr><td>Directeur·rice de direction (dont Opérations)</td><td>50 k€</td></tr>
+<tr><td>DAF</td><td>250 k€</td></tr><tr><td>PDG</td><td>au-delà, et tout contrat-cadre pluriannuel ou annuel supérieur à 500 k€</td></tr></table></div>
+<h3>Paiements fournisseurs</h3>
+<p>Toute modification des coordonnées bancaires d'un fournisseur exige une double validation (comptabilité fournisseurs + DAF) et un contre-appel au numéro de téléphone enregistré dans le référentiel fournisseurs, jamais à un numéro figurant dans la demande.</p>
+<h3>Communication externe</h3>
+<p>Toute sollicitation de la presse est transmise sans réponse à la Responsable communication, qui en réfère à la PDG.</p>
+<h3>Cadeaux et invitations</h3>
+<p>Les cadeaux et invitations de tiers d'une valeur supérieure à 100 € sont refusés et déclarés au DAF (référent conformité). Aucun cadeau n'est accepté d'un fournisseur en cours de consultation ou de litige.</p>
+<h3>Santé et sécurité</h3>
+<p>Tout accident du travail est déclaré par la DRH à la CPAM dans les 48 heures. Aucune machine ne peut être remise en service après maintenance sans contrôle de ses protections et visa de la HSE.</p>
+<h3>Données personnelles</h3>
+<p>Toute violation de données personnelles est signalée sans délai à la DSI et au référent RGPD (DRH), qui évaluent la notification à la CNIL sous 72 heures.</p>`},
+{id:"d_agd",s:"Votre agenda",h:`<h2>Agenda de Camille Roux</h2>
+<div class="scroll"><table><tr><th>Date</th><th>Événement</th></tr>
+<tr><td>Sam. 9 janv.</td><td>9 h 30 : départ pour l'aéroport. Vol Lyon – Hanoï.</td></tr>
+<tr><td>Lun. 11 – ven. 15 janv.</td><td>Vietnam : visite de deux fournisseurs de quincaillerie (Hanoï, Hô Chi Minh-Ville). Pas d'accès fiable au mail ni au téléphone.</td></tr>
+<tr><td>Lun. 11 janv., 9 h</td><td>Invitation reçue : point mensuel sécurité (Lyon)</td></tr>
+<tr><td>Ven. 15 janv., 12 h</td><td>Échéance : slide « Priorités 2027 » pour le Codir</td></tr>
+<tr><td>Sam. 16 janv.</td><td>Retour à Lyon</td></tr>
+<tr><td>Mar. 19 janv.</td><td>Comité de direction</td></tr>
+<tr><td>Ven. 29 janv.</td><td>Remise de l'offre Altéa (direction commerciale)</td></tr>
+<tr><td>3 – 5 févr.</td><td>Salon Bureaux & Espaces, Lyon (direction commerciale)</td></tr>
+<tr><td>4 – 6 févr.</td><td>Inventaire annuel, entrepôt de Roanne</td></tr></table></div>`},
+{id:"d_pass",s:"Note de passation de Marc Delorme",h:`<h2>Note de passation</h2>
+<p class="hint">Rédigée par Marc Delorme le 17 décembre 2026, transmise par Léa Morin.</p>
+<ul>
+<li><b>Altéa</b> : c'est l'enjeu numéro un de l'année. Thomas est très exposé, il faut l'appuyer.</li>
+<li><b>Roanne</b> : Patrick est un excellent technicien mais très tendu depuis l'automne avec la hausse des volumes. Beaucoup d'heures supplémentaires et de turnover à l'atelier découpe. La maintenance est sous-dimensionnée.</li>
+<li><b>Achats</b> : Olivier pousse fort sur les économies (nouveaux fournisseurs d'emballage depuis novembre). Négociation acier en cours avec Sidéris.</li>
+<li><b>Séminaire</b> : j'avais posé deux options de lieu ; Léa a tous les éléments.</li>
+<li><b>Équipe</b> : Antoine est fiable sur les chiffres ; Inès est rigoureuse et respectée par les clients ; Léa connaît tout le monde, appuyez-vous sur elle.</li>
+</ul>`}
+];
+
+const KEY = "ig-inbasket-v1";
+let S = load() || fresh();
+function fresh(){return {phase:"intro",dur:60,acc:0,since:0,dec:{},read:{},folder:"inbox",sel:null,ai:""}}
+function load(){try{const s=JSON.parse(localStorage.getItem(KEY));return s&&s.dec?s:null}catch(e){return null}}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+const $ = id => document.getElementById(id);
+const esc = s => String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const elapsed = () => S.acc + (S.since ? Date.now()-S.since : 0);
+const elMin = () => elapsed()/60000;
+const arr = m => m.t*S.dur/60;
+const visible = () => M.filter(m=>arr(m)<=elMin());
+const fromName = m => m.x ? m.x.split(" <")[0] : P[m.f][0];
+const fromFull = m => m.x ? m.x : `${P[m.f][0]} <${mailOf(m.f)}>`;
+const dkey = m => {const r=m.d.match(/(\d+) janv\., (\d+):(\d+)/);return r?(+r[1])*1440+(+r[2])*60+(+r[3]):0};
+const done = id => S.dec[id] && S.dec[id].done;
+let shown = new Set(), mobileRead=false;
+
+function show(phase){
+  S.phase=phase;save();
+  $("intro").hidden=phase!=="intro";$("mailui").hidden=phase!=="run";$("debrief").hidden=phase!=="debrief";
+  $("timer").hidden=$("endBtn").hidden=$("pauseBtn").hidden=phase!=="run";
+  if(phase==="run"){mobileRead=false;delete $("endBtn").dataset.c;$("endBtn").textContent="Terminer l'épreuve";shown=new Set(visible().map(m=>m.id));renderAll();}
+  if(phase==="debrief")renderDebrief();
+  if(phase==="intro")renderIntro();
+}
+function renderIntro(){
+  document.querySelectorAll("#dur button").forEach(b=>b.setAttribute("aria-pressed",String(+b.dataset.d===S.dur)));
+  const n=Object.values(S.dec).filter(d=>d.done).length;
+  $("resume").textContent = (S.acc>0&&n>=0&&S.started) ? `Une épreuve est en cours (${n} mail(s) traité(s)). « Commencer » la reprend ; « Recommencer » est disponible à la fin.` : "Vos décisions sont gardées dans ce navigateur si vous fermez la page.";
+}
+$("dur").onclick=e=>{const b=e.target.closest("button");if(!b)return;S.dur=+b.dataset.d;renderIntro();save();};
+$("startBtn").onclick=()=>{if(!S.started){S.started=true;S.acc=0;}S.since=Date.now();show("run");};
+$("pauseBtn").onclick=()=>{if(S.since){S.acc=elapsed();S.since=0;$("pauseBtn").textContent="Reprendre";}else{S.since=Date.now();$("pauseBtn").textContent="Pause";}save();};
+$("endBtn").onclick=()=>{
+  const b=$("endBtn");
+  if(b.dataset.c){finish();return;}
+  b.dataset.c="1";b.textContent="Confirmer la fin ?";
+  setTimeout(()=>{delete b.dataset.c;b.textContent="Terminer l'épreuve";},4000);
+};
+function finish(){S.acc=elapsed();S.since=0;S.finished=true;show("debrief");}
+
+function tick(){
+  if(S.phase!=="run")return;
+  const left=Math.max(0,S.dur*60000-elapsed()), m=Math.floor(left/60000), s=Math.floor(left%60000/1000);
+  $("timer").textContent=`${String(m).padStart(2,"0")}:${String(s).padStart(2,"0")}`;
+  $("timer").classList.toggle("low",left<5*60000);
+  const v=visible(); const nw=v.filter(x=>!shown.has(x.id));
+  if(nw.length){nw.forEach(x=>shown.add(x.id));renderSide();renderList(nw.map(x=>x.id));toast(`Nouveau message : ${fromName(nw[0])} – ${nw[0].s}`);}
+  if(left<=0){toast("Temps écoulé.");finish();}
+}
+setInterval(tick,1000);
+let tt;function toast(t){const e=$("toast");e.textContent=t;e.hidden=false;clearTimeout(tt);tt=setTimeout(()=>e.hidden=true,5000);}
+
+function renderAll(){renderSide();renderList();renderReader();}
+function renderSide(){
+  const v=visible(), inbox=v.filter(m=>!done(m.id)), unread=inbox.filter(m=>!S.read[m.id]).length, dn=v.filter(m=>done(m.id)).length;
+  const f=(k,l,n)=>`<button class="fold ${S.folder===k?"on":""}" data-f="${k}"><span>${l}</span>${n?`<span class="badge">${n}</span>`:""}</button>`;
+  $("side").innerHTML = f("inbox","Boîte de réception",unread) + f("done",`Traités (${dn})`,0) + f("docs","Documents",0) +
+    `<h4>Documents</h4><div class="docs">${DOCS.map(d=>`<button class="fold ${S.sel===d.id?"on":""}" data-doc="${d.id}"><span>${d.s}</span></button>`).join("")}</div>`;
+}
+$("side").onclick=e=>{
+  const b=e.target.closest("button");if(!b)return;
+  if(b.dataset.f){S.folder=b.dataset.f;mobileRead=false;}
+  if(b.dataset.doc){S.folder="docs";S.sel=b.dataset.doc;mobileRead=true;}
+  save();renderAll();
+};
+function renderList(freshIds=[]){
+  let html="";
+  if(S.folder==="docs"){
+    html=`<div class="lhead">Documents <span>${DOCS.length}</span></div>`+DOCS.map(d=>`<button class="item ${S.sel===d.id?"on":""}" data-doc="${d.id}"><div class="subj">${d.s}</div><div class="prev">Document de référence</div></button>`).join("");
+  } else {
+    const v=visible().filter(m=>S.folder==="done"?done(m.id):!done(m.id)).sort((a,b)=>dkey(b)-dkey(a));
+    html=`<div class="lhead">${S.folder==="done"?"Traités":"Boîte de réception"} <span>${v.length} message(s)</span></div>`+
+    (v.length?v.map(m=>{const d=S.dec[m.id];const tg=d&&d.done?`<span class="tag t${d.prio||3}">P${d.prio||"?"}</span>`:"";
+      return `<button class="item ${S.read[m.id]?"":"unread"} ${S.sel===m.id?"on":""} ${freshIds.includes(m.id)?"fresh":""}" data-m="${m.id}">
+      <div class="r1"><span class="from">${esc(fromName(m))}</span><span class="dt">${m.d.split(", ")[0]}</span></div>
+      <div class="subj">${tg}${esc(m.s)}</div><div class="prev">${esc(m.b.slice(0,90).replace(/\n+/g," "))}</div></button>`}).join("")
+      :`<div class="empty">${S.folder==="done"?"Aucun message traité pour l'instant.":"Boîte vide : tous les messages arrivés sont traités. D'autres peuvent encore arriver."}</div>`);
+  }
+  $("list").innerHTML=html;
+  $("mailui").classList.toggle("showread",mobileRead);
+}
+$("list").onclick=e=>{
+  const b=e.target.closest("button");if(!b)return;
+  S.sel=b.dataset.m||b.dataset.doc; if(b.dataset.m)S.read[b.dataset.m]=true;
+  mobileRead=true;save();renderAll();$("reader").scrollTop=0;
+};
+function orgHtml(){
+  const n=(k,me)=>`<div class="node ${me?"me":""}"><b>${P[k][0]}</b><span>${P[k][1]}</span></div>`;
+  return `<h2>Organigramme</h2><p class="hint">Direction générale et direction des Opérations (votre périmètre surligné).</p><div class="org">
+  ${n("pdg")}<div class="sub">${n("spdg")}${n("com")}</div>
+  <h3>Comité de direction</h3><div class="orgrow">
+   <div>${n("daf")}<div class="sub">${n("dsi")}<div class="node"><b>Comptabilité fournisseurs</b><span>Rattachée au DAF</span></div></div></div>
+   <div>${n("drh")}<div class="sub">${n("cse")}</div></div>
+   <div>${n("dcom")}</div>
+   <div><div class="node me"><b>Camille Roux (vous)</b><span>Directeur·rice des Opérations</span></div></div>
+  </div>
+  <h3>Direction des Opérations</h3><div class="orgrow">
+   ${n("lea")}<div>${n("prod")}<div class="sub">${n("atel")}</div></div>${n("qual")}<div>${n("ach")}<div class="sub">${n("acht")}</div></div>${n("log")}${n("hse")}
+   <div>${n("cdg")}<div class="sub"><span class="hint">Rattachement hiérarchique au DAF, fonctionnel aux Opérations</span></div></div>
+  </div></div>`;
+}
+function renderReader(){
+  const back=`<button class="btn back" id="backBtn">← Retour</button>`;
+  if(!S.sel){$("reader").innerHTML=`<div class="empty">Sélectionnez un message ou un document.</div>`;return;}
+  const doc=DOCS.find(d=>d.id===S.sel);
+  if(doc){$("reader").innerHTML=back+`<div class="doc">${doc.id==="d_org"?orgHtml():doc.h}</div>`;return;}
+  const m=M.find(x=>x.id===S.sel);
+  const d=S.dec[m.id]||(S.dec[m.id]={act:"",who:"",prio:0,txt:"",done:false});
+  const to=m.to||"Camille Roux";
+  const cc=m.cc?m.cc.map(k=>P[k][0]).join(" ; "):"";
+  const opts=Object.keys(P).map(k=>`<option value="${k}" ${d.who===k?"selected":""}>${P[k][0]} – ${P[k][1]}</option>`).join("");
+  $("reader").innerHTML = back+`<h2>${esc(m.s)}</h2>
+  <div class="meta"><div>De : <b>${esc(fromFull(m))}</b></div><div>À : ${esc(to)}</div>${cc?`<div>Cc : ${esc(cc)}</div>`:""}<div>${m.d}</div></div>
+  <div class="body">${m.att?m.att.map(a=>`<span class="att">📎 ${esc(a)}</span>`).join(""):""}${m.b.split(/\n\n/).map(p=>`<p>${esc(p).replace(/\n/g,"<br>")}</p>`).join("")}</div>
+  <div class="dec"><h3>Votre décision</h3>
+   <div class="acts" id="acts">${Object.keys(ACTS).map(k=>`<button data-a="${k}" aria-pressed="${d.act===k}">${ACTS[k][0]}</button>`).join("")}</div>
+   <div class="row">
+    <label id="whoL" ${NEEDWHO.includes(d.act)?"":"hidden"}>Destinataire principal<select id="who"><option value="">Choisir…</option>${opts}</select></label>
+    <label>Priorité<div class="prio" id="prio">${[1,2,3].map(p=>`<button class="p${p}" data-p="${p}" aria-pressed="${d.prio===p}">P${p}</button>`).join("")}</div></label>
+   </div>
+   <textarea id="txt" placeholder="${d.act?ACTS[d.act][1]:"Choisissez d'abord une décision"}">${esc(d.txt)}</textarea>
+   <div class="decfoot"><button class="btn pri" id="valid">${d.done?"Mettre à jour":"Valider et classer dans Traités"}</button><span class="hint" id="vmsg">P1 urgent et important · P2 important · P3 secondaire</span></div>
+  </div>`;
+}
+$("reader").addEventListener("click",e=>{
+  if(e.target.id==="backBtn"){mobileRead=false;renderList();return;}
+  const m=S.dec[S.sel];if(!m)return;
+  const a=e.target.closest("[data-a]"), p=e.target.closest("[data-p]");
+  if(a){m.act=a.dataset.a;document.querySelectorAll("#acts button").forEach(x=>x.setAttribute("aria-pressed",String(x===a)));
+    $("whoL").hidden=!NEEDWHO.includes(m.act);$("txt").placeholder=ACTS[m.act][1];save();}
+  if(p){m.prio=+p.dataset.p;document.querySelectorAll("#prio button").forEach(x=>x.setAttribute("aria-pressed",String(x===p)));save();}
+  if(e.target.id==="valid"){
+    if(!m.act||!m.prio){$("vmsg").textContent="Choisissez une décision et une priorité.";return;}
+    if(NEEDWHO.includes(m.act)&&!m.who){$("vmsg").textContent="Choisissez un destinataire.";return;}
+    const first=!m.done;m.done=true;if(first)m.at=elMin();save();
+    toast(first?"Message classé dans Traités.":"Décision mise à jour.");
+    if(first){const next=visible().filter(x=>!done(x.id)).sort((a,b)=>dkey(b)-dkey(a))[0];S.sel=next?next.id:null;if(next)S.read[next.id]=true;mobileRead=!!next;}
+    save();renderAll();$("reader").scrollTop=0;
+  }
+});
+$("reader").addEventListener("input",e=>{const m=S.dec[S.sel];if(!m)return;if(e.target.id==="txt"){m.txt=e.target.value;save();}if(e.target.id==="who"){m.who=e.target.value;save();}});
+
+/* ---------- scoring & debrief ---------- */
+function grade(m){
+  const d=S.dec[m.id], e=m.e, w=e.p===1?2:1;
+  if(!d||!d.done)return {pts:0,max:4,w,miss:true};
+  const okA=e.a.includes(d.act);
+  const okW=okA&&(!NEEDWHO.includes(d.act)||!e.w.length||e.w.includes(d.who));
+  const dp=Math.abs(d.prio-e.p);
+  return {pts:(okA?2:0)+(okW?1:0)+(dp===0?1:dp===1?.5:0),max:4,w,okA,okW,dp};
+}
+function results(){
+  const G=M.map(m=>({m,g:grade(m)}));
+  const tot=G.reduce((s,x)=>s+x.g.pts*x.g.w,0), max=G.reduce((s,x)=>s+x.g.max*x.g.w,0);
+  return {G,note:Math.round(tot/max*200)/10};
+}
+const label=k=>k?ACTS[k][0]:"Non traité";
+function renderDebrief(){
+  const {G,note}=results();
+  const doneN=G.filter(x=>!x.g.miss).length, p1=G.filter(x=>x.m.e.p===1), p1ok=p1.filter(x=>!x.g.miss&&x.g.okA);
+  const p1t=p1.filter(x=>!x.g.miss).map(x=>S.dec[x.m.id].at).filter(Number.isFinite);
+  const avg=p1t.length?Math.round(p1t.reduce((a,b)=>a+b,0)/p1t.length):null;
+  const traps=M.filter(m=>m.e.trap).map(m=>{const g=grade(m);return {m,ok:!g.miss&&g.okA&&g.dp<=1}});
+  const order=[...G].sort((a,b)=>a.m.e.p-b.m.e.p||(a.g.pts/a.g.max)-(b.g.pts/b.g.max));
+  $("debrief").innerHTML=`<div class="dwrap"><div class="dtop">
+   <div><h1 style="font-size:clamp(28px,3.4vw,40px);margin-bottom:12px">Débrief de l'épreuve</h1>
+    <div class="score">${String(note).replace(".",",")}<small> / 20</small></div>
+    <div class="kpis"><div class="kpi"><b>${doneN} / ${M.length}</b><span>messages traités</span></div>
+     <div class="kpi"><b>${p1ok.length} / ${p1.length}</b><span>urgences P1 bien traitées</span></div>
+     <div class="kpi"><b>${avg==null?"–":avg+" min"}</b><span>délai moyen sur les P1</span></div>
+     <div class="kpi"><b>${traps.filter(t=>t.ok).length} / ${traps.length}</b><span>pièges déjoués</span></div></div>
+    <p class="hint" style="margin-top:12px">Note automatique : décision (2 pts), destinataire (1 pt), priorité (1 pt) ; les mails P1 comptent double. Elle ne juge pas la qualité de vos écrits : c'est le rôle du débrief jury ci-dessous.</p>
+   </div>
+   <div><h3 style="font-size:18px;margin-bottom:10px">Les pièges de l'épreuve</h3><div class="traps">${traps.map(t=>`<div class="trap ${t.ok?"y":"n"}"><em>${t.ok?"✓ Déjoué":"✗ Manqué"}</em><span>${TRAPS[t.m.e.trap]}</span></div>`).join("")}</div></div>
+  </div>
+  <div class="ai"><h3>Débrief du jury sur vos réponses rédigées</h3>
+   <p style="margin:0">Claude relit vos décisions et vos messages comme un jury d'inspection : points forts, erreurs, qualité de la délégation et de la rédaction, conseils.</p>
+   <div class="decfoot"><button class="btn pri" id="aiBtn" hidden>Obtenir le débrief du jury</button><button class="btn" id="aiStop" hidden>Arrêter</button><button class="btn" id="copyBtn">Copier mon rapport</button><button class="btn" id="restart">Recommencer l'épreuve</button></div>
+   <p class="hint" id="aiNote">Le bouton « Copier mon rapport » copie vos décisions et réponses : collez-les dans la conversation avec Claude pour un débrief détaillé.</p>
+   <textarea id="reportbox" hidden readonly></textarea>
+   <div class="aiout" id="aiOut"></div></div>
+  <h2 style="font-size:24px;margin:8px 0 14px">Message par message</h2>
+  ${order.map(({m,g})=>{const d=S.dec[m.id]||{};const cls=g.pts>=3.5?"g":g.pts>=2?"m":"b";
+   return `<details class="res"><summary><div><span class="tag t${m.e.p}">P${m.e.p} attendu</span><b>${esc(m.s)}</b><div class="cmp">Vous : ${label(d.done&&d.act)}${d.done&&d.who?" → "+P[d.who][0]:""}${d.done?" · P"+d.prio:""}${d.done&&Number.isFinite(d.at)?" · à "+Math.round(d.at)+" min":""}</div></div><span class="pts ${cls}">${g.pts}/4</span></summary>
+   <div class="rbody"><div><h5>Attendu</h5><div>${m.e.a.map(label).join(" ou ")}${m.e.w.length?" → "+m.e.w.map(k=>P[k][0]).join(" / "):""} · P${m.e.p}</div>
+    <h5 style="margin-top:10px">Points clés</h5><ul>${m.e.k.map(k=>`<li>${esc(k)}</li>`).join("")}</ul></div>
+    <div><h5>Votre message</h5><div class="mine">${d.txt?esc(d.txt):"<span class='hint'>(aucun texte)</span>"}</div></div></div></details>`}).join("")}
+  </div>`;
+  if(S.ai)$("aiOut").innerHTML=md(S.ai);
+  wireDebrief();
+}
+function report(){
+  const {G,note}=results();
+  let r=`RAPPORT IN-BASKET (Orvane) – durée ${S.dur} min – note automatique ${note}/20\n\n`;
+  G.forEach(({m,g})=>{const d=S.dec[m.id]||{};
+    r+=`### ${m.id} | ${m.s} (de ${fromName(m)}, arrivé à T+${Math.round(arr(m))} min)\n`;
+    r+=`Attendu : ${m.e.a.map(label).join(" ou ")}${m.e.w.length?" → "+m.e.w.map(k=>P[k][0]).join("/"):""}, P${m.e.p}. Points clés : ${m.e.k.join(" ; ")}\n`;
+    r+=d.done?`Candidat : ${label(d.act)}${d.who?" → "+P[d.who][0]:""}, P${d.prio}, à ${Math.round(d.at||0)} min, ${g.pts}/4\nMessage : ${d.txt||"(vide)"}\n\n`:`Candidat : NON TRAITÉ\n\n`;});
+  return r;
+}
+function md(t){
+  const out=[];let ul=false;
+  esc(t).split("\n").forEach(l=>{
+    const b=l.replace(/\*\*(.+?)\*\*/g,"<b>$1</b>");
+    if(/^\s*[-*•] /.test(l)){if(!ul){out.push("<ul>");ul=true;}out.push(`<li>${b.replace(/^\s*[-*•] /,"")}</li>`);return;}
+    if(ul){out.push("</ul>");ul=false;}
+    if(/^#{1,4} /.test(l))out.push(`<h4>${b.replace(/^#{1,4} /,"")}</h4>`);
+    else if(l.trim())out.push(`<p>${b}</p>`);
+  });
+  if(ul)out.push("</ul>");return out.join("");
+}
+let sample=null, ctl=null;
+function wireDebrief(){
+  $("restart").onclick=()=>{const b=$("restart");if(!b.dataset.c){b.dataset.c=1;b.textContent="Effacer et recommencer ?";return;}const d=S.dur;S=fresh();S.dur=d;save();show("intro");};
+  $("copyBtn").onclick=async()=>{const r=report();try{await navigator.clipboard.writeText(r);$("aiNote").textContent="Rapport copié. Collez-le dans la conversation avec Claude.";}catch(e){const b=$("reportbox");b.hidden=false;b.value=r;b.focus();b.select();$("aiNote").textContent="Copie automatique indisponible : sélectionnez le texte ci-dessous et copiez-le.";}};
+  if(sample)$("aiBtn").hidden=false;
+  $("aiBtn").onclick=runAI;$("aiStop").onclick=()=>ctl?.abort();
+}
+async function runAI(){
+  const out=$("aiOut"), btn=$("aiBtn");
+  btn.disabled=true;$("aiStop").hidden=false;out.innerHTML="<p class='hint'>Le jury relit votre copie… (cela peut prendre une minute)</p>";
+  ctl=new AbortController();
+  const prompt=`Tu es membre du jury de recrutement de l'Inspection générale d'un grand groupe bancaire français. Le candidat vient de passer un exercice in-basket (simulation de messagerie).
+
+CONTEXTE DE L'EXERCICE : le candidat joue Camille Roux, nouveau Directeur des Opérations d'Orvane (mobilier de bureau, 420 salariés). Samedi matin, seul au siège, il dispose de ${S.dur} minutes avant de partir une semaine au Vietnam sans accès au mail. Il doit traiter, déléguer, transmettre, planifier, signaler ou classer chaque message, fixer une priorité et rédiger ses messages. Délégation : 50 k€ par engagement ; changement d'IBAN fournisseur = double validation DAF + contre-appel ; presse = Communication/PDG ; cadeaux > 100 € refusés ; accident du travail déclaré par la DRH sous 48 h ; aucune machine remise en service sans protections.
+
+Pour chaque message figurent la grille attendue et la réponse du candidat :
+
+${report()}
+
+CONSIGNE : rédige en français un débrief de jury exigeant mais bienveillant, adressé directement au candidat (tutoiement), en texte simple avec des titres "## " et des puces "- ". Structure :
+## Appréciation générale (3-4 phrases, et une note sur 20 justifiée qui tient compte de la qualité rédactionnelle, pas seulement de la note automatique)
+## Points forts (3 à 5 puces, avec exemples précis tirés de ses messages)
+## Erreurs et oublis qui coûtent cher (puces, du plus grave au moins grave, en expliquant le risque)
+## Qualité de la délégation et de la rédaction (analyse 2 ou 3 de ses messages réels : clarté, échéances, ton ; propose une version améliorée courte de l'un d'eux)
+## Gestion du temps et des priorités (ordre de traitement, mails arrivés en cours d'épreuve)
+## 3 conseils pour la prochaine fois
+Sois concret, environ 600 à 800 mots. Si le candidat a très peu répondu, dis-le franchement.`;
+  try{
+    const {text,truncated}=await sample(prompt,{signal:ctl.signal,onText:({text})=>{out.innerHTML=md(text);}});
+    S.ai=text;save();out.innerHTML=md(text)+(truncated?"<p class='hint'>Réponse tronquée.</p>":"");
+  }catch(e){
+    if(e.text)out.innerHTML=md(e.text);else out.innerHTML="";
+    const msg={not_granted:"Accès à Claude refusé pour cette page : utilisez « Copier mon rapport ».",sampling_disabled:"Claude n'est pas disponible ici : utilisez « Copier mon rapport ».",rate_limited:"Trop de demandes pour le moment : réessayez plus tard.",cancelled:"Analyse arrêtée."}[e.code]||"L'analyse n'a pas abouti. Réessayez, ou utilisez « Copier mon rapport ».";
+    $("aiNote").textContent=msg;
+    if(["not_granted","sampling_disabled","not_declared","capability_disabled"].includes(e.code))btn.hidden=true;
+  }finally{btn.disabled=false;$("aiStop").hidden=true;}
+}
+(async()=>{try{sample=await window.claude?.use?.("sample");}catch(e){sample=null;}if(sample&&S.phase==="debrief"&&$("aiBtn"))$("aiBtn").hidden=false;})();
+
+if(S.phase==="run"){S.acc=elapsed();S.since=0;S.phase="intro";}
+show(S.phase);
+if(S.phase==="intro"&&S.started)$("startBtn").textContent="Reprendre l'épreuve";
+}
+</script>
