@@ -91,6 +91,12 @@ textarea{width:100%;min-height:130px;resize:vertical}
 .prio button[aria-pressed=true].p3{background:var(--accbg);color:var(--acc);border-color:var(--acc)}
 .decfoot{display:flex;gap:10px;align-items:center;margin-top:12px;flex-wrap:wrap}
 .hint{font-size:13px;color:var(--mute)}
+[hidden]{display:none!important}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.chips:empty{display:none}
+.chip{display:inline-flex;align-items:center;gap:2px;background:var(--accbg);color:var(--acc);border-radius:16px;padding:2px 2px 2px 12px;font-size:13px;font-weight:500}
+.chip button{border:0;background:none;color:inherit;font-size:17px;width:30px;height:30px;border-radius:50%;line-height:1}
+.chip button:hover{background:var(--bg)}
 .doc h2{margin-bottom:6px}.doc h3{font-size:16px;margin:18px 0 8px}
 .doc p,.doc li{max-width:74ch}
 .scroll{overflow-x:auto}
@@ -707,13 +713,14 @@ function orgHtml(){
    <div>${n("cdg")}<div class="sub"><span class="hint">Rattachement hiérarchique au DAF, fonctionnel aux Opérations</span></div></div>
   </div></div>`;
 }
+const chips=d=>(d.cc||[]).map(k=>`<span class="chip">Cc : ${P[k][0]}<button data-rm="${k}" aria-label="Retirer ${P[k][0]} de la copie">×</button></span>`).join("");
 function renderReader(){
   const back=`<button class="btn back" id="backBtn">← Retour</button>`;
   if(!S.sel){$("reader").innerHTML=`<div class="empty">Sélectionnez un message ou un document.</div>`;return;}
   const doc=DOCS.find(d=>d.id===S.sel);
   if(doc){$("reader").innerHTML=back+`<div class="doc">${doc.id==="d_org"?orgHtml():doc.h}</div>`;return;}
   const m=M.find(x=>x.id===S.sel);
-  const d=S.dec[m.id]||(S.dec[m.id]={act:"",who:"",prio:0,txt:"",done:false});
+  const d=S.dec[m.id]||(S.dec[m.id]={act:"",who:"",prio:0,txt:"",done:false});if(!d.cc)d.cc=[];
   const to=m.to||"Camille Roux";
   const cc=m.cc?m.cc.map(k=>P[k][0]).join(" ; "):"";
   const opts=Object.keys(P).map(k=>`<option value="${k}" ${d.who===k?"selected":""}>${P[k][0]} – ${P[k][1]}</option>`).join("");
@@ -724,8 +731,10 @@ function renderReader(){
    <div class="acts" id="acts">${Object.keys(ACTS).map(k=>`<button data-a="${k}" aria-pressed="${d.act===k}">${ACTS[k][0]}</button>`).join("")}</div>
    <div class="row">
     <label id="whoL" ${NEEDWHO.includes(d.act)?"":"hidden"}>Destinataire principal<select id="who"><option value="">Choisir…</option>${opts}</select></label>
+    <label id="ccL" ${d.act==="classer"?"hidden":""}>Mettre en copie (Cc)<select id="ccAdd"><option value="">Ajouter une personne…</option>${Object.keys(P).map(k=>`<option value="${k}">${P[k][0]} – ${P[k][1]}</option>`).join("")}</select></label>
     <label>Priorité<div class="prio" id="prio">${[1,2,3].map(p=>`<button class="p${p}" data-p="${p}" aria-pressed="${d.prio===p}">P${p}</button>`).join("")}</div></label>
    </div>
+   <div class="chips" id="chips">${chips(d)}</div>
    <textarea id="txt" placeholder="${d.act?ACTS[d.act][1]:"Choisissez d'abord une décision"}">${esc(d.txt)}</textarea>
    <div class="decfoot"><button class="btn pri" id="valid">${d.done?"Mettre à jour":"Valider et classer dans Traités"}</button><span class="hint" id="vmsg">P1 urgent et important · P2 important · P3 secondaire</span></div>
   </div>`;
@@ -733,27 +742,30 @@ function renderReader(){
 $("reader").addEventListener("click",e=>{
   if(e.target.id==="backBtn"){mobileRead=false;renderList();return;}
   const m=S.dec[S.sel];if(!m)return;
-  const a=e.target.closest("[data-a]"), p=e.target.closest("[data-p]");
+  const a=e.target.closest("[data-a]"), p=e.target.closest("[data-p]"), rm=e.target.closest("[data-rm]");
+  if(rm){m.cc=(m.cc||[]).filter(k=>k!==rm.dataset.rm);$("chips").innerHTML=chips(m);save();return;}
   if(a){m.act=a.dataset.a;document.querySelectorAll("#acts button").forEach(x=>x.setAttribute("aria-pressed",String(x===a)));
-    $("whoL").hidden=!NEEDWHO.includes(m.act);$("txt").placeholder=ACTS[m.act][1];save();}
+    $("whoL").hidden=!NEEDWHO.includes(m.act);$("ccL").hidden=m.act==="classer";$("txt").placeholder=ACTS[m.act][1];save();}
   if(p){m.prio=+p.dataset.p;document.querySelectorAll("#prio button").forEach(x=>x.setAttribute("aria-pressed",String(x===p)));save();}
   if(e.target.id==="valid"){
     if(!m.act||!m.prio){$("vmsg").textContent="Choisissez une décision et une priorité.";return;}
     if(NEEDWHO.includes(m.act)&&!m.who){$("vmsg").textContent="Choisissez un destinataire.";return;}
+    if(m.act==="classer")m.cc=[];
     const first=!m.done;m.done=true;if(first)m.at=elMin();save();
     toast(first?"Message classé dans Traités.":"Décision mise à jour.");
     if(first){const next=visible().filter(x=>!done(x.id)).sort((a,b)=>dkey(b)-dkey(a))[0];S.sel=next?next.id:null;if(next)S.read[next.id]=true;mobileRead=!!next;}
     save();renderAll();$("reader").scrollTop=0;
   }
 });
-$("reader").addEventListener("input",e=>{const m=S.dec[S.sel];if(!m)return;if(e.target.id==="txt"){m.txt=e.target.value;save();}if(e.target.id==="who"){m.who=e.target.value;save();}});
+$("reader").addEventListener("input",e=>{const m=S.dec[S.sel];if(!m)return;if(e.target.id==="txt"){m.txt=e.target.value;save();}if(e.target.id==="who"){m.who=e.target.value;save();}
+  if(e.target.id==="ccAdd"&&e.target.value){const k=e.target.value;m.cc=m.cc||[];if(!m.cc.includes(k))m.cc.push(k);e.target.value="";$("chips").innerHTML=chips(m);save();}});
 
 /* ---------- scoring & debrief ---------- */
 function grade(m){
   const d=S.dec[m.id], e=m.e, w=e.p===1?2:1;
   if(!d||!d.done)return {pts:0,max:4,w,miss:true};
   const okA=e.a.includes(d.act);
-  const okW=okA&&(!NEEDWHO.includes(d.act)||!e.w.length||e.w.includes(d.who));
+  const okW=okA&&(!NEEDWHO.includes(d.act)||!e.w.length||[d.who,...(d.cc||[])].some(k=>e.w.includes(k)));
   const dp=Math.abs(d.prio-e.p);
   return {pts:(okA?2:0)+(okW?1:0)+(dp===0?1:dp===1?.5:0),max:4,w,okA,okW,dp};
 }
@@ -789,7 +801,7 @@ function renderDebrief(){
    <div class="aiout" id="aiOut"></div></div>
   <h2 style="font-size:24px;margin:8px 0 14px">Message par message</h2>
   ${order.map(({m,g})=>{const d=S.dec[m.id]||{};const cls=g.pts>=3.5?"g":g.pts>=2?"m":"b";
-   return `<details class="res"><summary><div><span class="tag t${m.e.p}">P${m.e.p} attendu</span><b>${esc(m.s)}</b><div class="cmp">Vous : ${label(d.done&&d.act)}${d.done&&d.who?" → "+P[d.who][0]:""}${d.done?" · P"+d.prio:""}${d.done&&Number.isFinite(d.at)?" · à "+Math.round(d.at)+" min":""}</div></div><span class="pts ${cls}">${g.pts}/4</span></summary>
+   return `<details class="res"><summary><div><span class="tag t${m.e.p}">P${m.e.p} attendu</span><b>${esc(m.s)}</b><div class="cmp">Vous : ${label(d.done&&d.act)}${d.done&&d.who?" → "+P[d.who][0]:""}${d.done&&d.cc&&d.cc.length?" (cc "+d.cc.map(k=>P[k][0]).join(", ")+")":""}${d.done?" · P"+d.prio:""}${d.done&&Number.isFinite(d.at)?" · à "+Math.round(d.at)+" min":""}</div></div><span class="pts ${cls}">${g.pts}/4</span></summary>
    <div class="rbody"><div><h5>Attendu</h5><div>${m.e.a.map(label).join(" ou ")}${m.e.w.length?" → "+m.e.w.map(k=>P[k][0]).join(" / "):""} · P${m.e.p}</div>
     <h5 style="margin-top:10px">Points clés</h5><ul>${m.e.k.map(k=>`<li>${esc(k)}</li>`).join("")}</ul></div>
     <div><h5>Votre message</h5><div class="mine">${d.txt?esc(d.txt):"<span class='hint'>(aucun texte)</span>"}</div></div></div></details>`}).join("")}
@@ -803,7 +815,7 @@ function report(){
   G.forEach(({m,g})=>{const d=S.dec[m.id]||{};
     r+=`### ${m.id} | ${m.s} (de ${fromName(m)}, arrivé à T+${Math.round(arr(m))} min)\n`;
     r+=`Attendu : ${m.e.a.map(label).join(" ou ")}${m.e.w.length?" → "+m.e.w.map(k=>P[k][0]).join("/"):""}, P${m.e.p}. Points clés : ${m.e.k.join(" ; ")}\n`;
-    r+=d.done?`Candidat : ${label(d.act)}${d.who?" → "+P[d.who][0]:""}, P${d.prio}, à ${Math.round(d.at||0)} min, ${g.pts}/4\nMessage : ${d.txt||"(vide)"}\n\n`:`Candidat : NON TRAITÉ\n\n`;});
+    r+=d.done?`Candidat : ${label(d.act)}${d.who?" → "+P[d.who][0]:""}${d.cc&&d.cc.length?" (cc : "+d.cc.map(k=>P[k][0]).join(", ")+")":""}, P${d.prio}, à ${Math.round(d.at||0)} min, ${g.pts}/4\nMessage : ${d.txt||"(vide)"}\n\n`:`Candidat : NON TRAITÉ\n\n`;});
   return r;
 }
 function md(t){
